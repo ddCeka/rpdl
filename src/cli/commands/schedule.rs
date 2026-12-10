@@ -4,8 +4,8 @@ use {
         error::{DownloadError, Result},
         scheduler::{RepeatPattern, ScheduledDownload, Scheduler},
     },
-    chrono::DateTime,
     colored::Colorize,
+    jiff::Timestamp,
     std::path::PathBuf,
 };
 
@@ -26,9 +26,9 @@ pub async fn handle(action: ScheduleAction, _verbose: bool) -> Result<()> {
             at,
             repeat,
         } => {
-            let scheduled_time = DateTime::parse_from_rfc3339(&at)
-                .map_err(|e| DownloadError::InvalidUrl(format!("Invalid time format: {}", e)))?
-                .with_timezone(&chrono::Utc);
+            let scheduled_time: Timestamp = at
+                .parse()
+                .map_err(|e| DownloadError::InvalidUrl(format!("Invalid time format: {}", e)))?;
 
             let repeat_pattern = repeat.as_ref().and_then(|r| match r.as_str() {
                 "daily" => Some(RepeatPattern::Daily),

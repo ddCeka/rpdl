@@ -19,6 +19,7 @@ futures = "0.3.31"
 indicatif = "0.18.3"
 jiff = "1"
 macror = { path = "./macror", version = "0.1.0" }
+mtorrent = "0.10.1"
 octocrab = "0.55"
 open = "5.3.3"
 regex = "1.12.2"

@@ -3,7 +3,7 @@ use {
         chunked::{ChunkedDownload, ChunkedDownloadConfig},
         error::{DownloadError, Result},
     },
-    chrono::{DateTime, Utc},
+    jiff::{Timestamp, ToSpan, tz::TimeZone},
     serde::{Deserialize, Serialize},
     std::{collections::HashMap, path::PathBuf, sync::Arc},
     tokio::{
@@ -18,11 +18,11 @@ pub struct ScheduledDownload {
     pub id: String,
     pub url: String,
     pub output_path: PathBuf,
-    pub scheduled_time: DateTime<Utc>,
+    pub scheduled_time: Timestamp,
     pub repeat: Option<RepeatPattern>,
     pub enabled: bool,
-    pub last_run: Option<DateTime<Utc>>,
-    pub next_run: Option<DateTime<Utc>>,
+    pub last_run: Option<Timestamp>,
+    pub next_run: Option<Timestamp>,
     #[serde(default)]
     pub download_config: Option<ScheduledDownloadConfig>,
 }
@@ -50,19 +50,22 @@ pub enum RepeatPattern {
 }
 
 impl RepeatPattern {
-    fn next_run(&self, from: DateTime<Utc>) -> DateTime<Utc> {
-        use chrono::Duration as ChronoDuration;
+    fn next_run(&self, from: Timestamp) -> Timestamp {
+        let span = match self {
+            RepeatPattern::Hourly => 1.hour(),
+            RepeatPattern::Daily => 1.day(),
+            RepeatPattern::Weekly => 1.week(),
+            RepeatPattern::Monthly => 30.days(),
+            RepeatPattern::EveryMinutes(m) => (*m as i64).minutes(),
+            RepeatPattern::EveryHours(h) => (*h as i64).hours(),
+            RepeatPattern::EveryDays(d) => (*d as i64).days(),
+            RepeatPattern::Cron(_expr) => 1.hour(),
+        };
 
-        match self {
-            RepeatPattern::Hourly => from + ChronoDuration::hours(1),
-            RepeatPattern::Daily => from + ChronoDuration::days(1),
-            RepeatPattern::Weekly => from + ChronoDuration::weeks(1),
-            RepeatPattern::Monthly => from + ChronoDuration::days(30),
-            RepeatPattern::EveryMinutes(m) => from + ChronoDuration::minutes(*m as i64),
-            RepeatPattern::EveryHours(h) => from + ChronoDuration::hours(*h as i64),
-            RepeatPattern::EveryDays(d) => from + ChronoDuration::days(*d as i64),
-            RepeatPattern::Cron(_expr) => from + ChronoDuration::hours(1),
-        }
+        from.to_zoned(TimeZone::UTC)
+            .checked_add(span)
+            .map(|z| z.timestamp())
+            .unwrap_or(from)
     }
 }
 
@@ -174,7 +177,7 @@ impl Scheduler {
             while *running_flag.read().await {
                 ticker.tick().await;
 
-                let now = Utc::now();
+                let now = Timestamp::now();
                 let mut to_run = Vec::new();
 
                 {
