@@ -1,7 +1,3 @@
-[build]
-# Avoid saturating all mobile cores and triggering thermal throttling/OOM
-jobs = 4
-
 [target.aarch64-linux-android]
 # Use lld (LLVM's fast linker, included with Termux's clang/rust) instead of slow ld
 rustflags = ["-C", "link-arg=-fuse-ld=lld"]
