@@ -52,8 +52,7 @@ impl Generator for Shell {
     version,
     author,
     about = "Fast, multi-threaded download manager",
-    args_conflicts_with_subcommands = true,
-    max_term_width = 80
+    args_conflicts_with_subcommands = true
 )]
 pub struct Cli {
     #[command(subcommand)]

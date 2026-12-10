@@ -28,7 +28,6 @@ use {
 const STATE_SUFFIX: &str = ".rpdl.state";
 
 #[derive(Args, Debug, Clone)]
-#[command(max_term_width = 80)]
 pub struct GetArgs {
     #[arg(
         value_hint = ValueHint::AnyPath,
