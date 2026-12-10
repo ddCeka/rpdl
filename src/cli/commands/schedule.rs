@@ -10,7 +10,7 @@ use {
 };
 
 pub async fn handle(action: ScheduleAction, _verbose: bool) -> Result<()> {
-    let schedule_file = dirs::config_dir()
+    let schedule_file = crate::cli::utils::app_config_dir()
         .unwrap_or_else(|| PathBuf::from("."))
         .join("rpdl")
         .join("schedule.json");

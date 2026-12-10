@@ -6,7 +6,7 @@ use {
         resume::DownloadState,
     },
     bytes::Bytes,
-    futures::stream::{self, StreamExt},
+    futures_util::stream::{self, StreamExt},
     reqwest::{Client, StatusCode, header},
     std::{
         cmp::Ordering,

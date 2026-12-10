@@ -1,10 +1,12 @@
 use {
-    crate::cli::{
-        args::{Cli, Commands, SpecializedSite},
-        completions::generate_completions,
+    crate::{
+        cli::{
+            args::{Cli, Commands, SpecializedSite},
+            completions::generate_completions,
+        },
+        error::Result,
     },
     clap::Parser,
-    color_eyre::Result,
 };
 
 pub mod args;

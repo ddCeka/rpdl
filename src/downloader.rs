@@ -4,7 +4,7 @@ use {
         progress::{ProgressConfig, ProgressTracker},
         task::{DownloadResult, DownloadTask},
     },
-    futures::StreamExt,
+    futures_util::stream::{self, StreamExt},
     macror::BuilderLite,
     reqwest::Client,
     smart_default::SmartDefault,
@@ -146,45 +146,23 @@ impl Downloader {
     }
 }
 
-#[derive(SmartDefault, BuilderLite)]
+#[derive(BuilderLite)]
 pub struct DownloadBuilder {
-    #[default(10)]
     pub max_concurrent: usize,
-
-    #[default(Duration::from_secs(30))]
     pub timeout: Duration,
-
-    #[default(None)]
     pub user_agent: Option<String>,
-
-    #[default(Duration::from_secs(10))]
     pub connection_timeout: Duration,
-
-    #[default(ProgressConfig::default())]
     pub progress_config: ProgressConfig,
 }
 
-impl DownloadBuilder {
-    pub fn new() -> Self {
-        Self::default()
-    }
-
-    pub fn build(self) -> Result<Downloader> {
-        let mut client_builder = Client::builder()
-            .connect_timeout(self.connection_timeout)
-            .pool_max_idle_per_host(self.max_concurrent);
-
-        if let Some(user_agent) = self.user_agent {
-            client_builder = client_builder.user_agent(user_agent);
+impl Default for DownloadBuilder {
+    fn default() -> Self {
+        Self {
+            max_concurrent: 10,
+            timeout: Duration::from_secs(30),
+            user_agent: None,
+            connection_timeout: Duration::from_secs(10),
+            progress_config: ProgressConfig::default(),
         }
-
-        let client = client_builder.build()?;
-
-        Ok(Downloader {
-            client,
-            max_concurrent: self.max_concurrent,
-            timeout: self.timeout,
-            progress_config: self.progress_config,
-        })
     }
 }

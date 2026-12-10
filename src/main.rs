@@ -14,7 +14,14 @@ mod specialized;
 mod task;
 mod torrent;
 
+use colored::Colorize;
+use std::process::ExitCode;
+
 #[tokio::main]
-async fn main() -> color_eyre::Result<()> {
-    crate::cli::run().await
+async fn main() -> ExitCode {
+    if let Err(err) = crate::cli::run().await {
+        eprintln!("{} {}", "Error:".red().bold(), err);
+        return ExitCode::FAILURE;
+    }
+    ExitCode::SUCCESS
 }
