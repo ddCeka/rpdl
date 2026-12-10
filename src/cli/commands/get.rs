@@ -14,30 +14,45 @@ use {
         task::DownloadTask,
     },
     clap::Args,
+    clap_complete::engine::{
+        ArgValueCompleter, CompletionCandidate, PathCompleter, ValueCompleter,
+    },
     colored::*,
     std::{
+        ffi::OsStr,
         path::{Path, PathBuf},
         time::Instant,
     },
 };
 
+const STATE_SUFFIX: &str = ".rpdl.state";
+
 #[derive(Args, Debug, Clone)]
 pub struct GetArgs {
-    #[arg(help = "URL(s), batch file path, or `gh:owner/repo` target")]
+    #[arg(
+        help = "URL(s), batch file path, or `gh:owner/repo` target",
+        add = ArgValueCompleter::new(complete_targets)
+    )]
     pub targets: Vec<String>,
 
     #[arg(short, long, help = "Output file or directory path")]
     pub output: Option<PathBuf>,
 
-    #[arg(long, help = "Resume an interrupted download file")]
+    #[arg(
+        long,
+        conflicts_with = "no_resume",
+        help = "Resume an interrupted download file"
+    )]
     pub resume: bool,
 
     #[arg(
-        short,
         long,
-        requires = "resume",
-        help = "Force resume even if state is corrupted"
+        conflicts_with = "resume",
+        help = "Ignore existing `.rpdl.state` and restart from scratch"
     )]
+    pub no_resume: bool,
+
+    #[arg(short, long, help = "Force resume even if state is corrupted")]
     pub force: bool,
 
     #[command(flatten)]
@@ -120,6 +135,56 @@ pub struct GetArgs {
     pub show_info: bool,
 }
 
+fn complete_targets(current: &OsStr) -> Vec<CompletionCandidate> {
+    let is_resume = std::env::args_os().any(|arg| arg == "--resume");
+    let state_candidates = find_state_candidates(current);
+
+    if is_resume {
+        return state_candidates;
+    }
+
+    let mut candidates = state_candidates;
+    candidates.extend(PathCompleter::any().complete(current));
+    candidates
+}
+
+fn find_state_candidates(current: &OsStr) -> Vec<CompletionCandidate> {
+    let current_str = current.to_string_lossy();
+    let (dir, file_prefix) = match current_str.rsplit_once('/') {
+        Some((d, f)) => (Path::new(if d.is_empty() { "/" } else { d }), f),
+        None => (Path::new("."), current_str.as_ref()),
+    };
+
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return Vec::new();
+    };
+
+    entries
+        .flatten()
+        .filter_map(|entry| {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            let target_file = name.strip_prefix('.')?.strip_suffix(STATE_SUFFIX)?;
+            if !target_file.starts_with(file_prefix) {
+                return None;
+            }
+
+            let display_path = if dir == Path::new(".") {
+                target_file.to_string()
+            } else {
+                format!("{}/{}", dir.display(), target_file)
+            };
+
+            let help_text = std::fs::read_to_string(entry.path())
+                .ok()
+                .and_then(|json| serde_json::from_str::<DownloadState>(&json).ok())
+                .map(|st| format!("Resumable ({:.1}% complete)", st.progress()))
+                .unwrap_or_else(|| "Resumable download".to_string());
+
+            Some(CompletionCandidate::new(display_path).help(Some(help_text.into())))
+        })
+        .collect()
+}
+
 pub async fn handle(args: GetArgs, ctx: &CliContext) -> Result<()> {
     if args.targets.is_empty() {
         return Err(DownloadError::InvalidUrl(
@@ -143,6 +208,10 @@ pub async fn handle(args: GetArgs, ctx: &CliContext) -> Result<()> {
         let candidate_path = Path::new(target);
 
         if !target.contains("://") && candidate_path.is_file() {
+            if !args.no_resume && DownloadState::state_file_path(candidate_path).is_file() {
+                return handle_resume(candidate_path.to_path_buf(), args.force, ctx).await;
+            }
+
             let content = tokio::fs::read_to_string(candidate_path).await?;
             let urls: Vec<String> = content
                 .lines()
@@ -172,6 +241,16 @@ pub async fn handle(args: GetArgs, ctx: &CliContext) -> Result<()> {
 
 async fn handle_single(url: &str, args: &GetArgs, ctx: &CliContext) -> Result<()> {
     let output_path = resolve_single_output(url, args.output.as_deref());
+    let state_path = DownloadState::state_file_path(&output_path);
+
+    if !args.no_resume && state_path.is_file() {
+        ctx.debug(format!(
+            "Found existing state file {}, resuming...",
+            state_path.display()
+        ));
+        return handle_resume(output_path, args.force, ctx).await;
+    }
+
     if let Some(parent) = output_path.parent().filter(|p| !p.as_os_str().is_empty()) {
         tokio::fs::create_dir_all(parent).await?;
     }

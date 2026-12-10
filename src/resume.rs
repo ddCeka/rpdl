@@ -64,7 +64,7 @@ impl DownloadState {
             .file_name()
             .and_then(|n| n.to_str())
             .unwrap_or("download");
-        path.set_file_name(format!(".{}.rpdl_state", filename));
+        path.set_file_name(format!(".{}.rpdl.state", filename));
         path
     }
 
