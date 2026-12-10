@@ -1,16 +1,16 @@
 # rpdl
 
-A fast, modular Rust command-line downloader supporting multi-threaded HTTP/HTTPS chunked transfers, resumable downloads, batch queues, GitHub releases, scheduled tasks, and BitTorrent/magnet links.
+A fast, modular Rust command-line downloader supporting multi-threaded HTTP/HTTPS chunked transfers, automatic resume, batch queues, GitHub releases, scheduled tasks, and BitTorrent/magnet links.
 
 ## Features
 
-- **Multi-Threaded Chunked Downloads (`single`):** Splits large files into concurrent byte-range chunks with adaptive sizing and configurable download strategies (`simple` or `smart`).
-- **Resumable Transfers (`resume`):** Persists download progress and chunk state so interrupted transfers can resume without re-downloading completed segments.
-- **Concurrent Multi-URL & Batch Queues (`multi`, `batch`):** Downloads multiple URLs simultaneously or processes URL lists from a text file.
-- **BitTorrent & Magnet Support (`torrent`, `torrent-info`):** Pure-Rust BitTorrent engine powered by `mtorrent` with DHT, selective file filtering via regex (`--select`), and metadata inspection (`--list-only`).
-- **GitHub Release & Source Fetcher (`specialized github`):** Downloads release assets (by tag or `latest`), main branch archives, or specific commits directly via the GitHub API.
+- **Unified Download Engine (`get` / bare URL):** Automatically detects single URLs, multiple concurrent URLs, local batch URL lists, `gh:owner/repo` targets, and `.rpdl.state` resume files from a single command.
+- **Multi-Threaded Chunked Downloads:** Splits large files into concurrent byte-range chunks with adaptive sizing and configurable download strategies (`simple` or `smart`).
+- **Automatic & Explicit Resume (`--resume`):** Persists chunk state in hidden `.{filename}.rpdl.state` sidecars and automatically resumes interrupted transfers unless `--no-resume` is passed.
+- **BitTorrent & Magnet Support (`torrent`):** Pure-Rust BitTorrent engine powered by `mtorrent` with DHT, selective file filtering via regex (`--select`), and metadata inspection (`--info`, `--list-only`).
+- **GitHub Release & Source Fetcher (`gh:owner/repo`):** Downloads release assets (by tag or `latest`), main branch archives, or specific commits directly via the GitHub API.
 - **Scheduled Downloads (`schedule`):** Queues one-off or recurring downloads (`hourly`, `daily`, `weekly`, `monthly`) using RFC 3339 timestamps.
-- **Network Diagnostics & Shell Completions (`info`, `completions`):** Probes server chunking support/throughput and generates completions for `bash`, `fish`, and `zsh`.
+- **Network Diagnostics & Dynamic Shell Completions (`probe`, `completions`):** Benchmarks connection throughput/latency and supports both static and live runtime tab-completion for `bash`, `fish`, and `zsh`.
 
 ## Installation
 
@@ -27,26 +27,27 @@ The compiled binary will be located at `target/release/rpdl`.
 ## Quick Start
 
 ```bash
-# Multi-chunk download of a single file
-rpdl single https://example.com/archive.tar.gz -o archive.tar.gz
+# Multi-chunk download of a single file (subcommand `get` is optional)
+rpdl https://example.com/archive.tar.gz -o archive.tar.gz
+rpdl get https://example.com/archive.tar.gz
 
-# Resume an interrupted download
-rpdl resume archive.tar.gz
+# Resume an interrupted download (or re-run the same command to auto-resume)
+rpdl get --resume archive.tar.gz
 
 # Download multiple files concurrently into a directory
-rpdl multi -o ./downloads https://example.com/file1.zip https://example.com/file2.zip
+rpdl get -o ./downloads https://example.com/file1.zip https://example.com/file2.zip
 
-# Download URLs listed in a file (one URL per line)
-rpdl batch urls.txt -o ./downloads -c 8
+# Download URLs listed in a batch file (one URL per line, `#` comments ignored)
+rpdl get urls.txt -o ./downloads -j 8
 
-# Download a specific GitHub release asset
-rpdl specialized github rust-lang/rust 1.85.0 rustc -o ./downloads
+# Download a specific GitHub release asset or source archive
+rpdl get gh:rust-lang/rust 1.85.0 rustc -o ./downloads
 
 # Download a magnet link or .torrent file (or filter specific files by regex)
 rpdl torrent "magnet:?xt=urn:btih:..." -o ./downloads --select ".*\.mkv$"
 
 # Inspect files inside a torrent without downloading
-rpdl torrent-info path/to/file.torrent
+rpdl torrent path/to/file.torrent --info
 
 # Schedule a recurring daily download
 rpdl schedule add daily-backup https://example.com/backup.tar.gz -o ./backup.tar.gz --at "2026-12-11T02:00:00Z" --repeat daily
@@ -57,122 +58,120 @@ rpdl schedule start
 
 ## Command-Line Reference
 
-**Usage:** `rpdl [OPTIONS] <COMMAND>`
+**Usage:**
+```text
+rpdl [OPTIONS] [TARGETS]...
+rpdl <COMMAND>
+```
 
 ### Global Options
 
 | Flag | Description |
 | :--- | :--- |
 | `-v`, `--verbose` | Enable verbose output |
-| `-q`, `--quiet` | Suppress all output except errors |
+| `-q`, `--quiet` | Suppress all non-error output |
 | `-h`, `--help` | Print help information |
+| `-V`, `--version` | Print version information |
 
-### `rpdl single`
+### `rpdl get` (alias: `dl`, or omit subcommand)
 
-Download a single file with multi-threaded chunks.
+Download files from URLs, local batch files, `gh:owner/repo` targets, or `.rpdl.state` resume files.
 
-**Usage:** `rpdl single [OPTIONS] --output <OUTPUT> <URL>`
+**Usage:** `rpdl [get] [OPTIONS] [TARGETS]...`
 
-* `<URL>`: URL to download
-* `-o`, `--output <OUTPUT>`: Output file path
-* `-c`, `--max-chunks <MAX_CHUNKS>`: Maximum concurrent chunks (default: `8`)
-* `-s`, `--chunk-size <CHUNK_SIZE>`: Chunk size in MB (default: `5`)
-* `--strategy <STRATEGY>`: Download strategy: `simple` or `smart` (default: `smart`)
+* `[TARGETS]...`: One or more URLs, a local batch file path, or `gh:owner/repo [TAG] [ASSET]`
+* `-o`, `--output <PATH>`: Output file path (single download) or directory (multi/batch)
+* `--resume`: Resume an interrupted download file
+* `--no-resume`: Ignore existing `.{filename}.rpdl.state` and restart from scratch
+* `-f`, `--force`: Force resume even if state verification fails
+* `--no-progress`: Disable progress bars
+* `-t`, `--timeout <SEC>`: Timeout in seconds (default: `30`)
+
+#### Chunked Options (Single File)
+* `-c`, `--max-chunks <N>`: Maximum concurrent chunks (default: `8`)
+* `-s`, `--chunk-size <MB>`: Chunk size in MB (default: `5`)
+* `--strategy <MODE>`: Chunking strategy: `simple` or `smart` (default: `smart`)
 * `--no-adaptive`: Disable adaptive chunk sizing
-* `--no-progress`: Disable progress bars
-* `-t`, `--timeout <TIMEOUT>`: Timeout in seconds (default: `30`)
 
-### `rpdl multi`
+#### Batch & Multi Options
+* `-j`, `--max-concurrent <N>`: Maximum concurrent file downloads (default: `10`)
+* `--unordered`: Download multiple files in unordered mode
+* `-u`, `--user-agent <STR>`: Custom `User-Agent` header
 
-Download multiple files concurrently.
+#### GitHub Options (`gh:owner/repo`)
+* `--token <TOKEN>`: GitHub personal access token (also reads `GITHUB_TOKEN`)
+* `--show-info`: Print GitHub release/repository metadata before downloading
 
-**Usage:** `rpdl multi [OPTIONS] [URLS]...`
-
-* `[URLS]...`: URLs to download (can be specified multiple times)
-* `-o`, `--output-dir <OUTPUT_DIR>`: Output directory for downloaded files
-* `-c`, `--max-concurrent <MAX_CONCURRENT>`: Maximum concurrent downloads (default: `10`)
-* `--unordered`: Download files in unordered mode (faster)
-* `--no-progress`: Disable progress bars
-* `-t`, `--timeout <TIMEOUT>`: Timeout in seconds per file (default: `30`)
-* `-u`, `--user-agent <USER_AGENT>`: Custom user agent string
-
-### `rpdl batch`
-
-Download URLs from a file (one per line).
-
-**Usage:** `rpdl batch [OPTIONS] <FILE>`
-
-* `<FILE>`: File containing URLs (one per line)
-* `-o`, `--output-dir <OUTPUT_DIR>`: Output directory for downloaded files
-* `-c`, `--max-concurrent <MAX_CONCURRENT>`: Maximum concurrent downloads (default: `10`)
-* `--no-progress`: Disable progress bars
-* `-t`, `--timeout <TIMEOUT>`: Timeout in seconds per file (default: `30`)
-
-### `rpdl specialized`
-
-Download from specialized sites using their APIs.
-
-* `rpdl specialized list`: List all supported specialized sites
-* `rpdl specialized github [OPTIONS] --output <OUTPUT> <REPO> [TAG] [ASSET]`
-  * `<REPO>`: `owner/repo` or `owner/repo#commit`
-  * `[TAG]`: Optional tag name or `latest` (defaults to `main` branch source archive if omitted)
-  * `[ASSET]`: Optional asset filename substring filter
-  * `-o`, `--output <OUTPUT>`: Output file or directory path
-  * `--token <TOKEN>`: GitHub personal access token (optional)
-  * `--show-info`: Show release/repository information
-
-### `rpdl torrent` & `rpdl torrent-info`
+### `rpdl torrent` (alias: `t`)
 
 Download or inspect torrents and magnet links.
 
-* `rpdl torrent [OPTIONS] <SOURCE>`
-  * `<SOURCE>`: `.torrent` file path, HTTP(S) `.torrent` URL, or `magnet:` URI
-  * `-o`, `--output-dir <OUTPUT_DIR>`: Output directory
-  * `--select <SELECT>`: Select specific files using a regex pattern
-  * `--list-only`: List files and sizes without downloading
-  * `--no-progress`: Disable progress display
-* `rpdl torrent-info <SOURCE>`: Display torrent name, total size, and file list
+**Usage:** `rpdl torrent [OPTIONS] <SOURCE>`
 
-### `rpdl schedule`
+* `<SOURCE>`: `.torrent` file path, HTTP(S) `.torrent` URL, or `magnet:` URI
+* `-o`, `--output <DIR>`: Output directory (default: `.`)
+* `-i`, `--info`: Inspect torrent name, total size, and file count (pass `-v` to list all files)
+* `--select <REGEX>`: Select specific files using a regex pattern
+* `--list-only`: List files without downloading
+* `--no-progress`: Disable progress display
+
+### `rpdl schedule` (alias: `sched`)
 
 Manage and run scheduled downloads (persisted in `~/.config/rpdl/schedule.json`).
 
-* `rpdl schedule add [OPTIONS] --output <OUTPUT> --at <AT> <ID> <URL>`
+* `rpdl schedule add [OPTIONS] --output <PATH> --at <RFC3339> <ID> <URL>`
   * `<ID>`: Unique identifier for the scheduled job
   * `<URL>`: URL to download
-  * `-o`, `--output <OUTPUT>`: Output file path
-  * `--at <AT>`: Schedule time in RFC 3339 format (e.g., `2026-12-11T02:00:00Z`)
-  * `--repeat <REPEAT>`: Optional repeat interval (`hourly`, `daily`, `weekly`, `monthly`)
-* `rpdl schedule list`: List all scheduled downloads
-* `rpdl schedule remove <ID>`: Remove a scheduled download
-* `rpdl schedule toggle [--enable] <ID>`: Enable or disable a scheduled download
+  * `-o`, `--output <PATH>`: Output file path
+  * `--at <RFC3339>`: Schedule time in RFC 3339 format (e.g., `2026-12-11T02:00:00Z`)
+  * `--repeat <INTERVAL>`: Optional repeat interval (`hourly`, `daily`, `weekly`, `monthly`)
+* `rpdl schedule list` (alias: `l`): List all scheduled downloads
+* `rpdl schedule remove <ID>` (alias: `rm`): Remove a scheduled download
+* `rpdl schedule toggle [--enable] <ID>` (alias: `tog`): Enable or disable a scheduled download
 * `rpdl schedule start`: Start the background scheduler daemon
 
-### `rpdl info`
+### `rpdl probe` (alias: `bench`)
 
-Show network metrics and chunking capability for a URL.
+Benchmark connection speed and network metrics for a URL.
 
-**Usage:** `rpdl info [OPTIONS] <URL>`
+**Usage:** `rpdl probe [OPTIONS] <URL>`
 
-* `<URL>`: URL to test
-* `-s`, `--samples <SAMPLES>`: Number of test chunks to download (default: `5`)
+* `<URL>`: URL to benchmark
+* `-s`, `--samples <N>`: Number of test chunks to download (default: `5`)
 
-### `rpdl resume`
+### `rpdl completions` (alias: `comp`)
 
-Resume an interrupted download.
+Generate static or dynamic shell completion scripts for `bash`, `fish`, or `zsh`.
 
-**Usage:** `rpdl resume [OPTIONS] <FILE>`
-
-* `<FILE>`: Path to the incomplete download file
-* `-f`, `--force`: Force resume even if state verification fails
-
-### `rpdl completions`
-
-Generate shell completion scripts.
-
-**Usage:** `rpdl completions <SHELL>`
+**Usage:** `rpdl completions [OPTIONS] <SHELL>`
 
 * `<SHELL>`: Target shell: `bash`, `fish`, or `zsh`
+* `--dynamic`: Output shell hook for live runtime completions (autocompletes `.rpdl.state` files, local paths, and scheduled job IDs)
+
+```bash
+# Bash
+source <(rpdl completions bash --dynamic)
+
+# Fish
+rpdl completions fish --dynamic | source
+
+# Zsh
+source <(rpdl completions zsh --dynamic)
+```
+
+---
+
+## Development
+
+### Auto-Generating the CLI Reference
+
+To keep the Markdown CLI reference in sync after adding or changing flags, enable the optional `genreadme` feature and run the hidden `--genreadme` flag:
+
+```bash
+cargo run --features genreadme -- --genreadme > CLI_REFERENCE.md
+```
+
+*(Because `clap-markdown` is gated behind the `genreadme` feature, it is excluded from standard release builds.)*
 
 ## License
 
