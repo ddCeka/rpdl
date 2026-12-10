@@ -5,9 +5,10 @@ use {
         scheduler::{RepeatPattern, ScheduledDownload, Scheduler},
     },
     clap::{Args, Subcommand, ValueEnum},
+    clap_complete::engine::{ArgValueCompleter, CompletionCandidate},
     colored::Colorize,
     jiff::Timestamp,
-    std::path::PathBuf,
+    std::{ffi::OsStr, path::PathBuf},
 };
 
 #[derive(Args, Debug)]
@@ -60,7 +61,10 @@ pub enum ScheduleAction {
 
     #[command(about = "Remove a scheduled download", alias = "rm")]
     Remove {
-        #[arg(help = "ID of scheduled download to remove")]
+        #[arg(
+            help = "ID of scheduled download to remove",
+            add = ArgValueCompleter::new(complete_schedule_ids)
+        )]
         id: String,
     },
 
@@ -69,12 +73,33 @@ pub enum ScheduleAction {
 
     #[command(about = "Enable or disable a scheduled download", alias = "tog")]
     Toggle {
-        #[arg(help = "ID of scheduled download")]
+        #[arg(
+            help = "ID of scheduled download",
+            add = ArgValueCompleter::new(complete_schedule_ids)
+        )]
         id: String,
 
         #[arg(long, help = "Set enabled state")]
         enable: bool,
     },
+}
+
+fn complete_schedule_ids(current: &OsStr) -> Vec<CompletionCandidate> {
+    let prefix = current.to_string_lossy();
+    let schedule_file = app_config_dir().join("schedule.json");
+
+    let Ok(raw) = std::fs::read_to_string(schedule_file) else {
+        return Vec::new();
+    };
+    let Ok(items) = serde_json::from_str::<Vec<ScheduledDownload>>(&raw) else {
+        return Vec::new();
+    };
+
+    items
+        .into_iter()
+        .filter(|item| item.id.starts_with(prefix.as_ref()))
+        .map(|item| CompletionCandidate::new(item.id).help(Some(item.url.into())))
+        .collect()
 }
 
 pub async fn handle(args: ScheduleArgs, ctx: &CliContext) -> Result<()> {

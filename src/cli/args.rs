@@ -5,10 +5,46 @@ use {
             get::GetArgs, probe::ProbeArgs, schedule::ScheduleArgs, torrent::TorrentArgs,
         },
     },
-    clap::{Args, Parser, Subcommand, ValueEnum},
-    clap_complete::Shell,
-    std::time::Duration,
+    clap::{Args, Command, Parser, Subcommand, ValueEnum},
+    clap_complete::Generator,
+    std::{io::Write, time::Duration},
 };
+
+#[allow(clippy::enum_variant_names)]
+#[derive(Debug, Clone, Copy, ValueEnum)]
+pub enum Shell {
+    Bash,
+    Fish,
+    Zsh,
+}
+
+impl Shell {
+    pub fn dynamic_init_script(self, bin: &str) -> String {
+        match self {
+            Shell::Bash => format!("source <(COMPLETE=bash {bin})"),
+            Shell::Fish => format!("COMPLETE=fish {bin} | source"),
+            Shell::Zsh => format!("source <(COMPLETE=zsh {bin})"),
+        }
+    }
+}
+
+impl Generator for Shell {
+    fn file_name(&self, name: &str) -> String {
+        match self {
+            Shell::Bash => clap_complete::Shell::Bash.file_name(name),
+            Shell::Fish => clap_complete::Shell::Fish.file_name(name),
+            Shell::Zsh => clap_complete::Shell::Zsh.file_name(name),
+        }
+    }
+
+    fn generate(&self, cmd: &Command, buf: &mut dyn Write) {
+        match self {
+            Shell::Bash => clap_complete::Shell::Bash.generate(cmd, buf),
+            Shell::Fish => clap_complete::Shell::Fish.generate(cmd, buf),
+            Shell::Zsh => clap_complete::Shell::Zsh.generate(cmd, buf),
+        }
+    }
+}
 
 #[derive(Parser, Debug)]
 #[command(
@@ -68,10 +104,19 @@ pub enum Commands {
     )]
     Probe(ProbeArgs),
 
-    #[command(about = "Generate shell completions", alias = "comp")]
+    #[command(
+        about = "Generate shell completions (static or dynamic)",
+        alias = "comp"
+    )]
     Completions {
-        #[arg(value_enum, help = "Target shell")]
+        #[arg(value_enum, help = "Target shell (bash, fish, zsh)")]
         shell: Shell,
+
+        #[arg(
+            long,
+            help = "Output dynamic completion hook (completes scheduled IDs & file paths at runtime)"
+        )]
+        dynamic: bool,
     },
 }
 

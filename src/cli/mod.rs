@@ -7,7 +7,7 @@ use {
         error::Result,
     },
     clap::{CommandFactory, Parser},
-    clap_complete::generate,
+    clap_complete::{env::CompleteEnv, generate},
     std::io,
 };
 
@@ -16,7 +16,13 @@ pub mod commands;
 pub mod context;
 pub mod utils;
 
+pub fn handle_dynamic_completions() {
+    CompleteEnv::with_factory(Cli::command).complete();
+}
+
 pub async fn run() -> Result<()> {
+    handle_dynamic_completions();
+
     let cli = Cli::parse();
 
     if cli.markdown_help {
@@ -34,10 +40,14 @@ pub async fn run() -> Result<()> {
         Some(Commands::Torrent(args)) => commands::torrent::handle(args, &ctx).await?,
         Some(Commands::Schedule(args)) => commands::schedule::handle(args, &ctx).await?,
         Some(Commands::Probe(args)) => commands::probe::handle(args, &ctx).await?,
-        Some(Commands::Completions { shell }) => {
+        Some(Commands::Completions { shell, dynamic }) => {
             let mut cmd = Cli::command();
             let name = cmd.get_name().to_string();
-            generate(shell, &mut cmd, name, &mut io::stdout());
+            if dynamic {
+                println!("{}", shell.dynamic_init_script(&name));
+            } else {
+                generate(shell, &mut cmd, name, &mut io::stdout());
+            }
         }
         None => {
             if cli.default_get.targets.is_empty() && !cli.default_get.resume {
