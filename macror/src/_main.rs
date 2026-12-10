@@ -1,7 +1,7 @@
 use {
     proc_macro2::TokenStream,
     quote::quote,
-    syn::{Error, ItemFn, Result, ReturnType, Token, parse::Parse},
+    syn::{Error, ItemFn, Result, ReturnType, Token, Type, parse::Parse},
 };
 
 pub struct MainConfig {
@@ -30,6 +30,15 @@ impl Parse for MainConfig {
     }
 }
 
+fn is_result_type(ty: &Type) -> bool {
+    if let Type::Path(type_path) = ty
+        && let Some(segment) = type_path.path.segments.last()
+    {
+        return segment.ident == "Result";
+    }
+    false
+}
+
 pub(crate) fn expand_main(config: MainConfig, mut input: ItemFn) -> Result<TokenStream> {
     let original_name = &input.sig.ident;
 
@@ -45,38 +54,39 @@ pub(crate) fn expand_main(config: MainConfig, mut input: ItemFn) -> Result<Token
     let fn_block = &input.block;
     let stmts = &fn_block.stmts;
 
-    let return_type = match &input.sig.output {
-        ReturnType::Default => quote! { () },
-        ReturnType::Type(_, ty) => quote! { #ty },
-    };
-
     let renamed_fn = quote::format_ident!("__macror_inner_{}", original_name);
-    let needs_ok_wrap = matches!(&input.sig.output, ReturnType::Default);
 
-    let eyre_setup = quote! {
-        color_eyre::install()?;
+    let (new_return_type, needs_ok_wrap) = match &input.sig.output {
+        ReturnType::Default => (
+            quote! { -> ::std::result::Result<(), ::std::boxed::Box<dyn ::std::error::Error>> },
+            true,
+        ),
+        ReturnType::Type(arrow, ty) if is_result_type(ty) => (quote! { #arrow #ty }, false),
+        ReturnType::Type(arrow, ty) => (
+            quote! { #arrow ::std::result::Result<#ty, ::std::boxed::Box<dyn ::std::error::Error>> },
+            false,
+        ),
     };
 
     let inner_body = if needs_ok_wrap {
         quote! {
-            #eyre_setup
             #(#stmts)*
             ::std::result::Result::Ok(())
         }
     } else {
         quote! {
-            #eyre_setup
             #(#stmts)*
         }
     };
 
-    let new_return_type = if needs_ok_wrap {
-        quote! { -> color_eyre::Result<()> }
-    } else {
-        match &input.sig.output {
-            ReturnType::Default => quote! { -> color_eyre::Result<()> },
-            ReturnType::Type(arrow, _) => quote! { #arrow color_eyre::Result<#return_type> },
+    let error_handler = quote! {
+        ::std::eprintln!("Error: {}", e);
+        let mut source = ::std::error::Error::source(&*e);
+        while let ::std::option::Option::Some(cause) = source {
+            ::std::eprintln!("Caused by: {}", cause);
+            source = ::std::error::Error::source(cause);
         }
+        ::std::process::exit(1);
     };
 
     if config.is_async {
@@ -96,9 +106,8 @@ pub(crate) fn expand_main(config: MainConfig, mut input: ItemFn) -> Result<Token
                     .build()
                     .expect("Failed to build Tokio runtime")
                     .block_on(async {
-                        if let Err(e) = #renamed_fn().await {
-                            eprintln!("Error: {:?}", e);
-                            ::std::process::exit(1);
+                        if let ::std::result::Result::Err(e) = #renamed_fn().await {
+                            #error_handler
                         }
                     })
             }
@@ -118,9 +127,8 @@ pub(crate) fn expand_main(config: MainConfig, mut input: ItemFn) -> Result<Token
             }
 
             #fn_vis fn main() {
-                if let Err(e) = #renamed_fn() {
-                    eprintln!("Error: {:?}", e);
-                    ::std::process::exit(1);
+                if let ::std::result::Result::Err(e) = #renamed_fn() {
+                    #error_handler
                 }
             }
         })

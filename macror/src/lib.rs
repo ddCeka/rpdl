@@ -12,9 +12,6 @@ mod minmax;
 #[cfg(feature = "ctrlc")]
 mod ctrlc;
 
-#[cfg(feature = "eyre")]
-mod eyre;
-
 #[cfg(feature = "builder")]
 mod builder;
 
@@ -103,20 +100,6 @@ pub fn ctrlc(
     let input = syn::parse_macro_input!(item as syn::ItemFn);
 
     ctrlc::expand_ctrlc(input)
-        .unwrap_or_else(|err| err.to_compile_error())
-        .into()
-}
-
-#[cfg(feature = "eyre")]
-#[proc_macro_attribute]
-/// Automatically sets up color-eyre error handling for the main function.
-pub fn eyre(
-    _attr: proc_macro::TokenStream,
-    item: proc_macro::TokenStream,
-) -> proc_macro::TokenStream {
-    let input = syn::parse_macro_input!(item as syn::ItemFn);
-
-    eyre::expand_eyre(input)
         .unwrap_or_else(|err| err.to_compile_error())
         .into()
 }
