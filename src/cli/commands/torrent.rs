@@ -4,17 +4,30 @@ use {
         error::Result,
         torrent::TorrentDownloader,
     },
-    clap::Args,
+    clap::{Args, ValueHint},
+    clap_complete::engine::{ArgValueCompleter, PathCompleter},
     colored::Colorize,
     std::path::PathBuf,
 };
 
 #[derive(Args, Debug)]
 pub struct TorrentArgs {
-    #[arg(help = "Torrent file path, URL, or magnet link")]
+    #[arg(
+        value_hint = ValueHint::FilePath,
+        add = ArgValueCompleter::new(PathCompleter::file().filter(|p| {
+            p.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("torrent"))
+        })),
+        help = "Torrent file path, URL, or magnet link"
+    )]
     pub source: String,
 
-    #[arg(short, long, help = "Output directory")]
+    #[arg(
+        short,
+        long,
+        value_hint = ValueHint::DirPath,
+        add = ArgValueCompleter::new(PathCompleter::dir()),
+        help = "Output directory"
+    )]
     pub output: Option<PathBuf>,
 
     #[arg(short, long, help = "Inspect torrent metadata without downloading")]

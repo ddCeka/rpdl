@@ -13,7 +13,7 @@ use {
         specialized::SpecializedDownloaderManager,
         task::DownloadTask,
     },
-    clap::Args,
+    clap::{Args, ValueHint},
     clap_complete::engine::{
         ArgValueCompleter, CompletionCandidate, PathCompleter, ValueCompleter,
     },
@@ -30,12 +30,19 @@ const STATE_SUFFIX: &str = ".rpdl.state";
 #[derive(Args, Debug, Clone)]
 pub struct GetArgs {
     #[arg(
-        help = "URL(s), batch file path, or `gh:owner/repo` target",
-        add = ArgValueCompleter::new(complete_targets)
+        value_hint = ValueHint::AnyPath,
+        add = ArgValueCompleter::new(complete_targets),
+        help = "URL(s), batch file path, or `gh:owner/repo` target"
     )]
     pub targets: Vec<String>,
 
-    #[arg(short, long, help = "Output file or directory path")]
+    #[arg(
+        short,
+        long,
+        value_hint = ValueHint::AnyPath,
+        add = ArgValueCompleter::new(PathCompleter::any()),
+        help = "Output file or directory path"
+    )]
     pub output: Option<PathBuf>,
 
     #[arg(

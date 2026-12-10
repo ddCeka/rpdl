@@ -4,8 +4,8 @@ use {
         error::{DownloadError, Result},
         scheduler::{RepeatPattern, ScheduledDownload, Scheduler},
     },
-    clap::{Args, Subcommand, ValueEnum},
-    clap_complete::engine::{ArgValueCompleter, CompletionCandidate},
+    clap::{Args, Subcommand, ValueEnum, ValueHint},
+    clap_complete::engine::{ArgValueCompleter, CompletionCandidate, PathCompleter},
     colored::Colorize,
     jiff::Timestamp,
     std::{ffi::OsStr, path::PathBuf},
@@ -43,10 +43,16 @@ pub enum ScheduleAction {
         #[arg(help = "Unique ID for this scheduled download")]
         id: String,
 
-        #[arg(help = "URL to download")]
+        #[arg(value_hint = ValueHint::Url, help = "URL to download")]
         url: String,
 
-        #[arg(short, long, help = "Output path")]
+        #[arg(
+            short,
+            long,
+            value_hint = ValueHint::AnyPath,
+            add = ArgValueCompleter::new(PathCompleter::any()),
+            help = "Output path"
+        )]
         output: PathBuf,
 
         #[arg(long, help = "Schedule time (RFC3339 format)")]
