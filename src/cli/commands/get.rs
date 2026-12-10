@@ -28,38 +28,40 @@ use {
 const STATE_SUFFIX: &str = ".rpdl.state";
 
 #[derive(Args, Debug, Clone)]
+#[command(max_term_width = 80)]
 pub struct GetArgs {
     #[arg(
         value_hint = ValueHint::AnyPath,
         add = ArgValueCompleter::new(complete_targets),
-        help = "URL(s), batch file path, or `gh:owner/repo` target"
+        help = "URL(s), batch file, or `gh:owner/repo`"
     )]
     pub targets: Vec<String>,
 
     #[arg(
         short,
         long,
+        value_name = "PATH",
         value_hint = ValueHint::AnyPath,
         add = ArgValueCompleter::new(PathCompleter::any()),
-        help = "Output file or directory path"
+        help = "Output file or directory"
     )]
     pub output: Option<PathBuf>,
 
     #[arg(
         long,
         conflicts_with = "no_resume",
-        help = "Resume an interrupted download file"
+        help = "Resume interrupted download"
     )]
     pub resume: bool,
 
     #[arg(
         long,
         conflicts_with = "resume",
-        help = "Ignore existing `.rpdl.state` and restart from scratch"
+        help = "Ignore `.rpdl.state` and restart"
     )]
     pub no_resume: bool,
 
-    #[arg(short, long, help = "Force resume even if state is corrupted")]
+    #[arg(short, long, help = "Force resume if state is corrupted")]
     pub force: bool,
 
     #[command(flatten)]
@@ -76,13 +78,14 @@ pub struct GetArgs {
 }
 
 #[derive(Args, Debug, Clone)]
-#[command(next_help_heading = "Chunked Download Options")]
+#[command(next_help_heading = "Chunked Options")]
 pub struct ChunkedOptions {
     #[arg(
         short = 'c',
         long,
         default_value = "8",
-        help = "Maximum concurrent chunks (single file)"
+        value_name = "N",
+        help = "Max concurrent chunks"
     )]
     pub max_chunks: usize,
 
@@ -90,12 +93,18 @@ pub struct ChunkedOptions {
         short = 's',
         long,
         default_value = "5",
+        value_name = "MB",
         value_parser = parse_size_mb,
         help = "Chunk size in MB"
     )]
     pub chunk_size: u64,
 
-    #[arg(long, default_value = "smart", help = "Download strategy")]
+    #[arg(
+        long,
+        default_value = "smart",
+        value_name = "MODE",
+        help = "Chunking strategy"
+    )]
     pub strategy: StrategyArg,
 
     #[arg(long, help = "Disable adaptive chunk sizing")]
@@ -109,24 +118,31 @@ pub struct BatchOptions {
         short = 'j',
         long,
         default_value = "10",
-        help = "Maximum concurrent file downloads"
+        value_name = "N",
+        help = "Max concurrent downloads"
     )]
     pub max_concurrent: usize,
 
-    #[arg(long, help = "Download multiple files in unordered mode")]
+    #[arg(long, help = "Download in unordered mode")]
     pub unordered: bool,
 
-    #[arg(short, long, help = "Custom User-Agent header")]
+    #[arg(short, long, value_name = "STR", help = "Custom User-Agent")]
     pub user_agent: Option<String>,
 }
 
 #[derive(Args, Debug, Clone)]
 #[command(next_help_heading = "GitHub Options")]
 pub struct GithubOptions {
-    #[arg(long, env = "GITHUB_TOKEN", help = "GitHub token for `gh:` targets")]
+    #[arg(
+        long,
+        env = "GITHUB_TOKEN",
+        value_name = "TOKEN",
+        hide_env_values = true,
+        help = "GitHub API token"
+    )]
     pub token: Option<String>,
 
-    #[arg(long, help = "Print GitHub release/repo metadata")]
+    #[arg(long, help = "Show release/repo info")]
     pub show_info: bool,
 }
 

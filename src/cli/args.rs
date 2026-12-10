@@ -52,7 +52,8 @@ impl Generator for Shell {
     version,
     author,
     about = "Fast, multi-threaded download manager",
-    args_conflicts_with_subcommands = true
+    args_conflicts_with_subcommands = true,
+    max_term_width = 80
 )]
 pub struct Cli {
     #[command(subcommand)]
@@ -62,12 +63,13 @@ pub struct Cli {
     #[command(flatten)]
     pub default_get: GetArgs,
 
+    #[command(next_help_heading = "Global Options")]
     #[arg(
         short,
         long,
         global = true,
         conflicts_with = "quiet",
-        help = "Enable verbose output"
+        help = "Verbose output"
     )]
     pub verbose: bool,
 
@@ -76,7 +78,7 @@ pub struct Cli {
         long,
         global = true,
         conflicts_with = "verbose",
-        help = "Suppress non-error output"
+        help = "Errors only"
     )]
     pub quiet: bool,
 
@@ -87,7 +89,7 @@ pub struct Cli {
 #[derive(Subcommand, Debug)]
 pub enum Commands {
     #[command(
-        about = "Download files from URLs, batch lists, GitHub, or resume state",
+        about = "Download URLs, batch lists, GitHub, or resume state",
         alias = "dl"
     )]
     Get(GetArgs),
@@ -112,10 +114,7 @@ pub enum Commands {
         #[arg(value_enum, help = "Target shell (bash, fish, zsh)")]
         shell: Shell,
 
-        #[arg(
-            long,
-            help = "Output dynamic completion hook (completes scheduled IDs & file paths at runtime)"
-        )]
+        #[arg(long, help = "Output dynamic completion hook")]
         dynamic: bool,
     },
 }
@@ -129,6 +128,7 @@ pub struct CommonDownloadArgs {
         short,
         long,
         default_value = "30",
+        value_name = "SEC",
         value_parser = parse_duration_secs,
         help = "Timeout in seconds"
     )]
