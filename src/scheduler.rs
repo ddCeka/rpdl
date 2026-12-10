@@ -3,7 +3,7 @@ use {
         chunked::{ChunkedDownload, ChunkedDownloadConfig},
         error::{DownloadError, Result},
     },
-    jiff::{Timestamp, ToSpan, tz::TimeZone},
+    jiff::{SignedDuration, Timestamp},
     serde::{Deserialize, Serialize},
     std::{collections::HashMap, path::PathBuf, sync::Arc},
     tokio::{
@@ -51,21 +51,18 @@ pub enum RepeatPattern {
 
 impl RepeatPattern {
     fn next_run(&self, from: Timestamp) -> Timestamp {
-        let span = match self {
-            RepeatPattern::Hourly => 1.hour(),
-            RepeatPattern::Daily => 1.day(),
-            RepeatPattern::Weekly => 1.week(),
-            RepeatPattern::Monthly => 30.days(),
-            RepeatPattern::EveryMinutes(m) => (*m as i64).minutes(),
-            RepeatPattern::EveryHours(h) => (*h as i64).hours(),
-            RepeatPattern::EveryDays(d) => (*d as i64).days(),
-            RepeatPattern::Cron(_expr) => 1.hour(),
+        let duration = match self {
+            RepeatPattern::Hourly => SignedDuration::from_hours(1),
+            RepeatPattern::Daily => SignedDuration::from_hours(24),
+            RepeatPattern::Weekly => SignedDuration::from_hours(24 * 7),
+            RepeatPattern::Monthly => SignedDuration::from_hours(24 * 30),
+            RepeatPattern::EveryMinutes(m) => SignedDuration::from_mins(*m as i64),
+            RepeatPattern::EveryHours(h) => SignedDuration::from_hours(*h as i64),
+            RepeatPattern::EveryDays(d) => SignedDuration::from_hours(*d as i64 * 24),
+            RepeatPattern::Cron(_expr) => SignedDuration::from_hours(1),
         };
 
-        from.to_zoned(TimeZone::UTC)
-            .checked_add(span)
-            .map(|z| z.timestamp())
-            .unwrap_or(from)
+        from + duration
     }
 }
 

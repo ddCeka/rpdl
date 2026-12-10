@@ -205,10 +205,17 @@ impl TorrentDownloader {
                     file_selection: main::FileSelection::All,
                 };
 
+                let cancel_fut = {
+                    let cancel_notify = cancel_notify.clone();
+                    async move {
+                        cancel_notify.notified().await;
+                    }
+                };
+
                 let _ = run_single_torrent_on_local_thread(
                     magnet_uri,
                     listener,
-                    cancel_notify.notified(),
+                    cancel_fut,
                     cfg,
                     self.dht_cmd.clone(),
                 )
