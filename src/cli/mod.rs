@@ -1,17 +1,19 @@
 use {
     crate::{
         cli::{
-            args::{Cli, Commands, SpecializedSite},
-            completions::generate_completions,
+            args::{Cli, Commands},
+            context::CliContext,
         },
         error::Result,
     },
-    clap::Parser,
+    clap::{CommandFactory, Parser},
+    clap_complete::generate,
+    std::io,
 };
 
 pub mod args;
 pub mod commands;
-pub mod completions;
+pub mod context;
 pub mod utils;
 
 pub async fn run() -> Result<()> {
@@ -19,136 +21,31 @@ pub async fn run() -> Result<()> {
 
     if cli.markdown_help {
         clap_markdown::print_help_markdown::<Cli>();
-        std::process::exit(0);
+        return Ok(());
     }
 
+    let ctx = CliContext {
+        verbose: cli.verbose,
+        quiet: cli.quiet,
+    };
+
     match cli.command {
-        Commands::Single {
-            url,
-            output,
-            max_chunks,
-            chunk_size,
-            strategy,
-            no_adaptive,
-            no_progress,
-            timeout,
-        } => {
-            commands::single::handle(
-                &url,
-                &output,
-                max_chunks,
-                chunk_size,
-                strategy,
-                !no_adaptive,
-                !no_progress && !cli.quiet,
-                timeout,
-                cli.verbose,
-            )
-            .await?;
+        Some(Commands::Get(args)) => commands::get::handle(args, &ctx).await?,
+        Some(Commands::Torrent(args)) => commands::torrent::handle(args, &ctx).await?,
+        Some(Commands::Schedule(args)) => commands::schedule::handle(args, &ctx).await?,
+        Some(Commands::Probe(args)) => commands::probe::handle(args, &ctx).await?,
+        Some(Commands::Completions { shell }) => {
+            let mut cmd = Cli::command();
+            let name = cmd.get_name().to_string();
+            generate(shell, &mut cmd, name, &mut io::stdout());
         }
-
-        Commands::Multi {
-            urls,
-            output_dir,
-            max_concurrent,
-            unordered,
-            no_progress,
-            timeout,
-            user_agent,
-        } => {
-            commands::multi::handle(
-                urls,
-                output_dir,
-                max_concurrent,
-                unordered,
-                !no_progress && !cli.quiet,
-                timeout,
-                user_agent,
-                cli.verbose,
-            )
-            .await?;
-        }
-
-        Commands::Batch {
-            file,
-            output_dir,
-            max_concurrent,
-            no_progress,
-            timeout,
-        } => {
-            commands::batch::handle(
-                file,
-                output_dir,
-                max_concurrent,
-                !no_progress && !cli.quiet,
-                timeout,
-                cli.verbose,
-            )
-            .await?;
-        }
-
-        Commands::Info { url, samples } => {
-            commands::info::handle(&url, samples, cli.verbose).await?;
-        }
-
-        Commands::Resume { file, force } => {
-            commands::resume::handle(file, force, cli.verbose).await?;
-        }
-
-        Commands::Completions { shell } => {
-            generate_completions(shell);
-        }
-
-        Commands::Torrent {
-            source,
-            output_dir,
-            select,
-            list_only,
-            no_progress,
-        } => {
-            commands::torrent::handle(
-                &source,
-                output_dir,
-                select,
-                list_only,
-                !no_progress && !cli.quiet,
-                cli.verbose,
-            )
-            .await?;
-        }
-
-        Commands::TorrentInfo { source } => {
-            commands::torrent::handle_info(&source, cli.verbose).await?;
-        }
-
-        Commands::Specialized { site } => match site {
-            SpecializedSite::Github {
-                repo,
-                tag,
-                asset,
-                output,
-                token,
-                show_info,
-            } => {
-                commands::specialized::handle_github(
-                    &repo,
-                    tag.as_deref(),
-                    asset.as_deref(),
-                    &output,
-                    token,
-                    show_info,
-                    cli.verbose,
-                )
-                .await?
+        None => {
+            if cli.default_get.targets.is_empty() && !cli.default_get.resume {
+                Cli::command().print_help()?;
+                println!();
+                return Ok(());
             }
-
-            SpecializedSite::List => {
-                commands::specialized::list();
-            }
-        },
-
-        Commands::Schedule { action } => {
-            commands::schedule::handle(action, cli.verbose).await?;
+            commands::get::handle(cli.default_get, &ctx).await?;
         }
     }
 

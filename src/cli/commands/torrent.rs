@@ -1,53 +1,68 @@
 use {
-    crate::{cli::utils::humanize_bytes, error::Result, torrent::TorrentDownloader},
+    crate::{
+        cli::{context::CliContext, utils::humanize_bytes},
+        error::Result,
+        torrent::TorrentDownloader,
+    },
+    clap::Args,
     colored::Colorize,
     std::path::PathBuf,
 };
 
-pub async fn handle(
-    source: &str,
-    output_dir: Option<PathBuf>,
-    select: Option<String>,
-    list_only: bool,
-    show_progress: bool,
-    verbose: bool,
-) -> Result<()> {
-    if verbose {
-        println!("{}", "Starting torrent download...".cyan());
-        println!("  Source: {}", source);
-        if let Some(ref dir) = output_dir {
-            println!("  Output: {}", dir.display());
-        }
-        println!();
-    }
+#[derive(Args, Debug)]
+pub struct TorrentArgs {
+    #[arg(help = "Torrent file path, URL, or magnet link")]
+    pub source: String,
 
-    let download_dir = output_dir.unwrap_or_else(|| PathBuf::from("."));
-    tokio::fs::create_dir_all(&download_dir).await?;
+    #[arg(short, long, help = "Output directory")]
+    pub output: Option<PathBuf>,
 
-    let downloader = crate::torrent::TorrentDownloader::new(download_dir.clone()).await?;
+    #[arg(short, long, help = "Inspect torrent metadata without downloading")]
+    pub info: bool,
 
-    downloader
-        .download_from_url(source, Some(download_dir), list_only, select, show_progress)
-        .await?;
+    #[arg(long, help = "Select specific files (regex pattern)")]
+    pub select: Option<String>,
 
-    Ok(())
+    #[arg(long, help = "List files without downloading")]
+    pub list_only: bool,
+
+    #[arg(long, help = "Disable progress display")]
+    pub no_progress: bool,
 }
 
-pub async fn handle_info(source: &str, verbose: bool) -> Result<()> {
-    let downloader = TorrentDownloader::new(PathBuf::from(".")).await?;
-    let info = downloader.get_info(source).await?;
+pub async fn handle(args: TorrentArgs, ctx: &CliContext) -> Result<()> {
+    let download_dir = args.output.unwrap_or_else(|| PathBuf::from("."));
 
-    println!("\n{}", "Torrent Information:".cyan().bold());
-    println!("  Name: {}", info.name);
-    println!("  Total size: {}", humanize_bytes(info.total_size));
-    println!("  Files: {}", info.files.len());
+    if args.info {
+        let downloader = TorrentDownloader::new(download_dir).await?;
+        let info = downloader.get_info(&args.source).await?;
 
-    if verbose {
-        println!("\n{}", "Files:".yellow());
-        for (idx, file) in info.files.iter().enumerate() {
-            println!("  [{}] {} ({})", idx, file.name, humanize_bytes(file.size));
+        println!("\n{}", "Torrent Information:".cyan().bold());
+        println!("  Name: {}", info.name);
+        println!("  Total size: {}", humanize_bytes(info.total_size));
+        println!("  Files: {}", info.files.len());
+
+        if ctx.verbose {
+            println!("\n{}", "Files:".yellow());
+            for (idx, file) in info.files.iter().enumerate() {
+                println!("  [{}] {} ({})", idx, file.name, humanize_bytes(file.size));
+            }
         }
+        return Ok(());
     }
+
+    tokio::fs::create_dir_all(&download_dir).await?;
+    let downloader = TorrentDownloader::new(download_dir.clone()).await?;
+
+    downloader
+        .download_from_url(
+            &args.source,
+            Some(download_dir),
+            args.list_only,
+            args.select,
+            ctx.show_progress(args.no_progress),
+        )
+        .await?;
 
     Ok(())
 }
