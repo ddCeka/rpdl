@@ -32,8 +32,8 @@ pub async fn run() -> Result<()> {
     }
 
     let ctx = CliContext {
-        verbose: cli.verbose,
-        quiet: cli.quiet,
+        verbose: cli.global.verbose,
+        quiet: cli.global.quiet,
     };
 
     match cli.command {

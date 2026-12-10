@@ -62,7 +62,17 @@ pub struct Cli {
     #[command(flatten)]
     pub default_get: GetArgs,
 
-    #[command(next_help_heading = "Global Options")]
+    #[command(flatten)]
+    pub global: GlobalOptions,
+
+    #[cfg(feature = "genreadme")]
+    #[arg(long = "genreadme", hide = true)]
+    pub markdown_help: bool,
+}
+
+#[derive(Args, Debug, Clone)]
+#[command(next_help_heading = "Global Options")]
+pub struct GlobalOptions {
     #[arg(
         short,
         long,
@@ -80,10 +90,6 @@ pub struct Cli {
         help = "Errors only"
     )]
     pub quiet: bool,
-
-    #[cfg(feature = "genreadme")]
-    #[arg(long = "genreadme", hide = true)]
-    pub markdown_help: bool,
 }
 
 #[derive(Subcommand, Debug)]
