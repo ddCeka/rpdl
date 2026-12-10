@@ -65,12 +65,23 @@ pub struct GetArgs {
     #[command(flatten)]
     pub common: CommonDownloadArgs,
 
-    // --- Chunked (Single) Options ---
+    #[command(flatten)]
+    pub chunked: ChunkedOptions,
+
+    #[command(flatten)]
+    pub batch: BatchOptions,
+
+    #[command(flatten)]
+    pub github: GithubOptions,
+}
+
+#[derive(Args, Debug, Clone)]
+#[command(next_help_heading = "Chunked Download Options")]
+pub struct ChunkedOptions {
     #[arg(
         short = 'c',
         long,
         default_value = "8",
-        next_help_heading = "Chunked Download Options",
         help = "Maximum concurrent chunks (single file)"
     )]
     pub max_chunks: usize,
@@ -80,65 +91,42 @@ pub struct GetArgs {
         long,
         default_value = "5",
         value_parser = parse_size_mb,
-        next_help_heading = "Chunked Download Options",
         help = "Chunk size in MB"
     )]
     pub chunk_size: u64,
 
-    #[arg(
-        long,
-        default_value = "smart",
-        next_help_heading = "Chunked Download Options",
-        help = "Download strategy"
-    )]
+    #[arg(long, default_value = "smart", help = "Download strategy")]
     pub strategy: StrategyArg,
 
-    #[arg(
-        long,
-        next_help_heading = "Chunked Download Options",
-        help = "Disable adaptive chunk sizing"
-    )]
+    #[arg(long, help = "Disable adaptive chunk sizing")]
     pub no_adaptive: bool,
+}
 
-    // --- Multi / Batch Options ---
+#[derive(Args, Debug, Clone)]
+#[command(next_help_heading = "Batch & Multi Options")]
+pub struct BatchOptions {
     #[arg(
         short = 'j',
         long,
         default_value = "10",
-        next_help_heading = "Batch & Multi Options",
         help = "Maximum concurrent file downloads"
     )]
     pub max_concurrent: usize,
 
-    #[arg(
-        long,
-        next_help_heading = "Batch & Multi Options",
-        help = "Download multiple files in unordered mode"
-    )]
+    #[arg(long, help = "Download multiple files in unordered mode")]
     pub unordered: bool,
 
-    #[arg(
-        short,
-        long,
-        next_help_heading = "Batch & Multi Options",
-        help = "Custom User-Agent header"
-    )]
+    #[arg(short, long, help = "Custom User-Agent header")]
     pub user_agent: Option<String>,
+}
 
-    // --- GitHub (`gh:`) Options ---
-    #[arg(
-        long,
-        env = "GITHUB_TOKEN",
-        next_help_heading = "GitHub Options",
-        help = "GitHub token for `gh:` targets"
-    )]
+#[derive(Args, Debug, Clone)]
+#[command(next_help_heading = "GitHub Options")]
+pub struct GithubOptions {
+    #[arg(long, env = "GITHUB_TOKEN", help = "GitHub token for `gh:` targets")]
     pub token: Option<String>,
 
-    #[arg(
-        long,
-        next_help_heading = "GitHub Options",
-        help = "Print GitHub release/repo metadata"
-    )]
+    #[arg(long, help = "Print GitHub release/repo metadata")]
     pub show_info: bool,
 }
 
@@ -262,7 +250,7 @@ async fn handle_single(url: &str, args: &GetArgs, ctx: &CliContext) -> Result<()
         tokio::fs::create_dir_all(parent).await?;
     }
 
-    let adaptive = !args.no_adaptive;
+    let adaptive = !args.chunked.no_adaptive;
     let show_progress = ctx.show_progress(args.common.no_progress);
 
     ctx.debug(format!(
@@ -270,15 +258,15 @@ async fn handle_single(url: &str, args: &GetArgs, ctx: &CliContext) -> Result<()
         "Starting download...".cyan(),
         url,
         output_path.display(),
-        args.strategy,
-        args.max_chunks,
-        args.chunk_size / 1024 / 1024
+        args.chunked.strategy,
+        args.chunked.max_chunks,
+        args.chunked.chunk_size / 1024 / 1024
     ));
 
     let config = ChunkedDownloadConfig::new()
-        .chunk_size(args.chunk_size)
-        .max_concurrent_chunks(args.max_chunks)
-        .strategy(args.strategy.into())
+        .chunk_size(args.chunked.chunk_size)
+        .max_concurrent_chunks(args.chunked.max_chunks)
+        .strategy(args.chunked.strategy.into())
         .adaptive_chunk_sizing(adaptive)
         .timeout(args.common.timeout)
         .progress_config(ProgressConfig::new().with_enabled(show_progress));
@@ -314,8 +302,8 @@ async fn handle_multi(urls: Vec<String>, args: &GetArgs, ctx: &CliContext) -> Re
         "{}\n  Files: {}\n  Max concurrent: {}\n  Mode: {}",
         "Starting multi-file download...".cyan(),
         urls.len(),
-        args.max_concurrent,
-        if args.unordered {
+        args.batch.max_concurrent,
+        if args.batch.unordered {
             "unordered"
         } else {
             "ordered"
@@ -326,7 +314,7 @@ async fn handle_multi(urls: Vec<String>, args: &GetArgs, ctx: &CliContext) -> Re
         .with_timeout(args.common.timeout)
         .with_progress_config(ProgressConfig::new().with_enabled(show_progress));
 
-    if let Some(ref ua) = args.user_agent {
+    if let Some(ref ua) = args.batch.user_agent {
         builder = builder.with_user_agent(Some(ua.clone()));
     }
 
@@ -342,7 +330,7 @@ async fn handle_multi(urls: Vec<String>, args: &GetArgs, ctx: &CliContext) -> Re
         .collect();
 
     let start = Instant::now();
-    let results = if args.unordered {
+    let results = if args.batch.unordered {
         downloader.download_unordered(tasks).await
     } else {
         downloader.download(tasks).await
@@ -397,13 +385,13 @@ async fn handle_github(
     ctx.debug(format!("Fetching GitHub release for {repo}..."));
 
     let mut manager = SpecializedDownloaderManager::new();
-    if let Some(ref token) = args.token {
+    if let Some(ref token) = args.github.token {
         manager = manager.with_github_token(token.clone());
     }
 
     let info = manager.download_github(repo, tag, asset).await?;
 
-    if (args.show_info || ctx.verbose) && !ctx.quiet {
+    if (args.github.show_info || ctx.verbose) && !ctx.quiet {
         println!("\n{}", "Release Information:".yellow());
         if let Some(ref desc) = info.description {
             println!("  {desc}");

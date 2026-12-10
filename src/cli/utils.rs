@@ -1,5 +1,8 @@
 use {
-    crate::error::{DownloadError, Result},
+    crate::{
+        error::{DownloadError, Result},
+        network_monitor::NetworkMetrics,
+    },
     colored::*,
     std::path::{Path, PathBuf},
 };
@@ -59,7 +62,7 @@ pub fn app_config_dir() -> PathBuf {
         .join("rpdl")
 }
 
-pub fn print_network_metrics(metrics: &crate::metrics::NetworkMetrics) {
+pub fn print_network_metrics(metrics: &NetworkMetrics) {
     println!("\n{}", "Network Metrics:".yellow());
     println!(
         "  Bandwidth: {:.2} Mbps",
