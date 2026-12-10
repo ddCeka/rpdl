@@ -25,6 +25,7 @@ pub async fn run() -> Result<()> {
 
     let cli = Cli::parse();
 
+    #[cfg(feature = "genreadme")]
     if cli.markdown_help {
         clap_markdown::print_help_markdown::<Cli>();
         return Ok(());

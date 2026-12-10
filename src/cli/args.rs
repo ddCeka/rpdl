@@ -82,6 +82,7 @@ pub struct Cli {
     )]
     pub quiet: bool,
 
+    #[cfg(feature = "genreadme")]
     #[arg(long = "genreadme", hide = true)]
     pub markdown_help: bool,
 }
