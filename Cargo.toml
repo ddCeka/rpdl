@@ -16,7 +16,7 @@ flate2 = "1.1.5"
 futures-util = { version = "0.3", default-features = false }
 indicatif = "0.18.3"
 jiff = { version = "1", features = ["serde"] }
-macror = { path = "./macror", version = "0.1.0" }
+macror = { path = "./macror", version = "0.2.0" }
 mtorrent = "0.10.1"
 mtorrent-base = "0.10.1"
 mtorrent-dht = "0.10.1"
