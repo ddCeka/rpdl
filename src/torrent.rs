@@ -36,10 +36,7 @@ impl TorrentDownloader {
                 })?;
         }
 
-        let config_dir = crate::cli::utils::app_config_dir()
-            .unwrap_or_else(|| PathBuf::from("."))
-            .join("rpdl")
-            .join("mtorrent");
+        let config_dir = crate::cli::utils::app_config_dir().join("mtorrent");
 
         tokio::fs::create_dir_all(&config_dir).await.map_err(|e| {
             DownloadError::InvalidUrl(format!("Failed to create mtorrent config dir: {}", e))

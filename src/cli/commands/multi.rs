@@ -1,6 +1,6 @@
 use {
+    crate::error::Result,
     crate::{downloader::Downloader, progress::ProgressConfig, task::DownloadTask},
-    color_eyre::Result,
     colored::*,
     std::{
         path::PathBuf,

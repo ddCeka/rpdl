@@ -7,7 +7,6 @@ use {
     futures_util::stream::{self, StreamExt},
     macror::BuilderLite,
     reqwest::Client,
-    smart_default::SmartDefault,
     std::{sync::Arc, time::Duration},
     tokio::sync::Semaphore,
 };
@@ -32,7 +31,7 @@ impl Downloader {
 
         let semaphore = Arc::new(Semaphore::new(self.max_concurrent));
 
-        let results = futures::stream::iter(tasks)
+        let results = futures_util::stream::iter(tasks)
             .map(|task| {
                 let client = self.client.clone();
                 let semaphore = semaphore.clone();
@@ -84,7 +83,7 @@ impl Downloader {
 
         let semaphore = Arc::new(Semaphore::new(self.max_concurrent));
 
-        let results = futures::stream::iter(tasks)
+        let results = futures_util::stream::iter(tasks)
             .map(|task| {
                 let client = self.client.clone();
                 let semaphore = semaphore.clone();
@@ -164,5 +163,30 @@ impl Default for DownloadBuilder {
             connection_timeout: Duration::from_secs(10),
             progress_config: ProgressConfig::default(),
         }
+    }
+}
+
+impl DownloadBuilder {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn build(self) -> Result<Downloader> {
+        let mut client_builder = Client::builder()
+            .connect_timeout(self.connection_timeout)
+            .pool_max_idle_per_host(self.max_concurrent);
+
+        if let Some(user_agent) = self.user_agent {
+            client_builder = client_builder.user_agent(user_agent);
+        }
+
+        let client = client_builder.build()?;
+
+        Ok(Downloader {
+            client,
+            max_concurrent: self.max_concurrent,
+            timeout: self.timeout,
+            progress_config: self.progress_config,
+        })
     }
 }

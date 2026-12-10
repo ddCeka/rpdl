@@ -39,4 +39,4 @@ pub enum DownloadError {
     HttpError,
 }
 
-pub type Result<T> = color_eyre::Result<T, DownloadError>;
+pub type Result<T> = std::result::Result<T, DownloadError>;

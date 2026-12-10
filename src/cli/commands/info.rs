@@ -1,9 +1,9 @@
 use {
+    crate::error::Result,
     crate::{
         chunked::{ChunkStrategy, ChunkedDownload, ChunkedDownloadConfig},
         progress::ProgressConfig,
     },
-    color_eyre::Result,
     colored::*,
     std::time::Instant,
 };

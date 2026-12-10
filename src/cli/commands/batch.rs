@@ -1,5 +1,5 @@
 use {
-    color_eyre::Result,
+    crate::error::Result,
     colored::*,
     std::{path::PathBuf, time::Duration},
 };

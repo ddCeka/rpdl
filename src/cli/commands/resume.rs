@@ -1,10 +1,10 @@
 use {
+    crate::error::Result,
     crate::{
         chunked::{ChunkedDownload, ChunkedDownloadConfig},
         progress::ProgressConfig,
         resume::DownloadState,
     },
-    color_eyre::Result,
     colored::*,
     std::{path::PathBuf, time::Instant},
 };

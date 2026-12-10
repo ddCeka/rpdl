@@ -1,10 +1,10 @@
 use {
     super::super::args::StrategyArg,
+    crate::error::Result,
     crate::{
         chunked::{ChunkedDownload, ChunkedDownloadConfig},
         progress::ProgressConfig,
     },
-    color_eyre::Result,
     colored::*,
     std::{
         path::Path,
