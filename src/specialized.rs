@@ -1,19 +1,12 @@
 use {
-    crate::{
-        cli::utils::sanitize_filename,
-        error::{DownloadError, Result},
-    },
-    async_trait::async_trait,
-    futures::TryFutureExt,
-    reqwest::Client,
+    crate::error::{DownloadError, Result},
+    reqwest::{Client, header},
     serde::Deserialize,
     std::path::Path,
     tokio::{fs::File, io::AsyncWriteExt},
 };
 
-pub use octocrab::Octocrab;
-
-#[async_trait]
+#[allow(async_fn_in_trait)]
 pub trait SiteDownloader: Send + Sync {
     async fn get_download_url(&self, input: &str) -> Result<DownloadInfo>;
     fn site_id(&self) -> &str;
@@ -29,9 +22,9 @@ pub struct DownloadInfo {
 
 impl DownloadInfo {
     pub async fn download_simple(&self, output_path: &Path) -> Result<()> {
-        let client_builder = Client::builder().user_agent("Mozilla/5.0 (compatible; RPDL/1.0)");
-
-        let client = client_builder.build()?;
+        let client = Client::builder()
+            .user_agent("Mozilla/5.0 (compatible; RPDL/1.0)")
+            .build()?;
 
         let mut request = client.get(&self.url);
 
@@ -40,7 +33,6 @@ impl DownloadInfo {
         }
 
         let response = request.send().await?.error_for_status()?;
-
         let bytes = response.bytes().await?;
 
         let mut file = File::create(output_path).await?;
@@ -52,11 +44,10 @@ impl DownloadInfo {
     }
 
     pub async fn supports_chunking(&self) -> bool {
-        let client = Client::builder()
+        let Ok(client) = Client::builder()
             .user_agent("Mozilla/5.0 (compatible; RPDL/1.0)")
-            .build();
-
-        let Ok(client) = client else {
+            .build()
+        else {
             return false;
         };
 
@@ -101,23 +92,65 @@ impl SpecializedDownloaderManager {
     }
 }
 
+impl Default for SpecializedDownloaderManager {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+#[derive(Debug, Deserialize)]
+struct GitHubRelease {
+    tag_name: String,
+    name: Option<String>,
+    assets: Vec<GitHubAsset>,
+}
+
+#[derive(Debug, Deserialize)]
+struct GitHubAsset {
+    name: String,
+    browser_download_url: String,
+}
+
 pub struct GitHubDownloader {
-    client: Octocrab,
+    client: Client,
+    token: Option<String>,
 }
 
 impl GitHubDownloader {
     pub fn new(token: Option<String>) -> Result<Self> {
-        let mut builder = Octocrab::builder();
+        let mut headers = header::HeaderMap::new();
+        headers.insert(
+            header::ACCEPT,
+            header::HeaderValue::from_static("application/vnd.github+json"),
+        );
 
-        if let Some(token) = token {
-            builder = builder.personal_token(token);
+        let client = Client::builder()
+            .user_agent("rpdl/0.1.0")
+            .default_headers(headers)
+            .build()
+            .map_err(|e| {
+                DownloadError::InvalidUrl(format!("Failed to initialize GitHub client: {}", e))
+            })?;
+
+        Ok(Self { client, token })
+    }
+
+    async fn fetch_release(&self, api_url: &str) -> Result<GitHubRelease> {
+        let mut req = self.client.get(api_url);
+        if let Some(ref token) = self.token {
+            req = req.bearer_auth(token);
         }
 
-        let client = builder.build().map_err(|e| {
-            DownloadError::InvalidUrl(format!("Failed to initialize GitHub client: {}", e))
-        })?;
+        let resp = req
+            .send()
+            .await
+            .map_err(|e| DownloadError::InvalidUrl(format!("GitHub API request failed: {}", e)))?
+            .error_for_status()
+            .map_err(|e| DownloadError::InvalidUrl(format!("GitHub API error: {}", e)))?;
 
-        Ok(Self { client })
+        resp.json::<GitHubRelease>().await.map_err(|e| {
+            DownloadError::InvalidUrl(format!("Failed to parse GitHub response: {}", e))
+        })
     }
 
     pub async fn get_download_url_v2(
@@ -154,11 +187,11 @@ impl GitHubDownloader {
                 url,
                 filename: Some(filename),
                 description: Some(description),
-                auth_token: None,
+                auth_token: self.token.clone(),
             });
         }
 
-        if tag.is_none() {
+        let Some(tag_name) = tag else {
             let url = format!(
                 "https://github.com/{}/{}/archive/refs/heads/main.zip",
                 owner, repo_name
@@ -170,21 +203,15 @@ impl GitHubDownloader {
                 url,
                 filename: Some(filename),
                 description: Some(description),
-                auth_token: None,
+                auth_token: self.token.clone(),
             });
-        }
+        };
 
-        let tag_name = tag.unwrap();
-
-        let release = self
-            .client
-            .repos(owner, repo_name)
-            .releases()
-            .get_by_tag(tag_name)
-            .await
-            .map_err(|e| {
-                DownloadError::InvalidUrl(format!("Failed to fetch release '{}': {}", tag_name, e))
-            })?;
+        let api_url = format!(
+            "https://api.github.com/repos/{}/{}/releases/tags/{}",
+            owner, repo_name, tag_name
+        );
+        let release = self.fetch_release(&api_url).await?;
 
         if let Some(asset_name) = asset {
             let found_asset = release
@@ -196,26 +223,22 @@ impl GitHubDownloader {
                 })?;
 
             return Ok(DownloadInfo {
-                url: found_asset.browser_download_url.clone().to_string(),
+                url: found_asset.browser_download_url.clone(),
                 filename: Some(found_asset.name.clone()),
                 description: Some(format!(
                     "{}/{} - Release {} - {}",
                     owner, repo_name, release.tag_name, found_asset.name
                 )),
-                auth_token: None,
+                auth_token: self.token.clone(),
             });
         }
 
-        if release.assets.is_empty() {
-            return Err(DownloadError::InvalidUrl(format!(
-                "No assets found in release '{}'",
-                tag_name
-            )));
-        }
+        let first_asset = release.assets.first().ok_or_else(|| {
+            DownloadError::InvalidUrl(format!("No assets found in release '{}'", tag_name))
+        })?;
 
-        let first_asset = &release.assets[0];
         Ok(DownloadInfo {
-            url: first_asset.browser_download_url.clone().to_string(),
+            url: first_asset.browser_download_url.clone(),
             filename: Some(first_asset.name.clone()),
             description: Some(format!(
                 "{}/{} - Release {} ({} assets available)",
@@ -224,12 +247,11 @@ impl GitHubDownloader {
                 release.tag_name,
                 release.assets.len()
             )),
-            auth_token: None,
+            auth_token: self.token.clone(),
         })
     }
 }
 
-#[async_trait]
 impl SiteDownloader for GitHubDownloader {
     async fn get_download_url(&self, input: &str) -> Result<DownloadInfo> {
         let parts: Vec<&str> = input.split('/').collect();
@@ -244,13 +266,11 @@ impl SiteDownloader for GitHubDownloader {
         let repo = parts[1];
         let asset_filter = parts.get(2).copied();
 
-        let release = self
-            .client
-            .repos(owner, repo)
-            .releases()
-            .get_latest()
-            .await
-            .map_err(|e| DownloadError::InvalidUrl(format!("Failed to fetch release: {}", e)))?;
+        let api_url = format!(
+            "https://api.github.com/repos/{}/{}/releases/latest",
+            owner, repo
+        );
+        let release = self.fetch_release(&api_url).await?;
 
         let asset = if let Some(filter) = asset_filter {
             release
@@ -268,25 +288,20 @@ impl SiteDownloader for GitHubDownloader {
         };
 
         Ok(DownloadInfo {
-            url: asset.browser_download_url.clone().to_string(),
+            url: asset.browser_download_url.clone(),
             filename: Some(asset.name.clone()),
             description: Some(format!(
                 "{}/{} - Release {} ({})",
                 owner,
                 repo,
                 release.tag_name,
-                release.name.unwrap_or("Unknown".to_string())
+                release.name.unwrap_or_else(|| "Unknown".to_string())
             )),
-            auth_token: None,
+            auth_token: self.token.clone(),
         })
     }
+
     fn site_id(&self) -> &str {
         "github"
-    }
-}
-
-impl Default for SpecializedDownloaderManager {
-    fn default() -> Self {
-        Self::new()
     }
 }

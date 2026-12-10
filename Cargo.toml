@@ -6,7 +6,6 @@ license = "MIT"
 description = "Downloader with resumable option"
 
 [dependencies]
-async-trait = "0.1.89"
 bytes = "1.11.0"
 clap = { version = "4.5.53", features = ["derive", "env"] }
 clap-markdown = "0.1.5"
@@ -23,7 +22,6 @@ mtorrent = "0.10.1"
 mtorrent-base = "0.10.1"
 mtorrent-dht = "0.10.1"
 mtorrent-utils = "0.10.1"
-octocrab = "0.55"
 regex = "1.12.2"
 reqwest = { version = "0.13", default-features = false, features = ["json", "rustls", "stream"] }
 serde = { version = "1.0", features = ["derive"] }
