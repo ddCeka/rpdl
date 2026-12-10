@@ -29,8 +29,7 @@ pub struct DownloadInfo {
 
 impl DownloadInfo {
     pub async fn download_simple(&self, output_path: &Path) -> Result<()> {
-        let client_builder =
-            Client::builder().user_agent("Mozilla/5.0 (compatible; RPDL/1.0)");
+        let client_builder = Client::builder().user_agent("Mozilla/5.0 (compatible; RPDL/1.0)");
 
         let client = client_builder.build()?;
 
@@ -83,9 +82,7 @@ pub struct SpecializedDownloaderManager {
 
 impl SpecializedDownloaderManager {
     pub fn new() -> Self {
-        Self {
-            github_token: None,
-        }
+        Self { github_token: None }
     }
 
     pub fn with_github_token(mut self, token: String) -> Self {
