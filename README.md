@@ -10,7 +10,7 @@ A fast, modular Rust command-line downloader supporting multi-threaded HTTP/HTTP
 - **BitTorrent & Magnet Support (`torrent`, `torrent-info`):** Pure-Rust BitTorrent engine powered by `mtorrent` with DHT, selective file filtering via regex (`--select`), and metadata inspection (`--list-only`).
 - **GitHub Release & Source Fetcher (`specialized github`):** Downloads release assets (by tag or `latest`), main branch archives, or specific commits directly via the GitHub API.
 - **Scheduled Downloads (`schedule`):** Queues one-off or recurring downloads (`hourly`, `daily`, `weekly`, `monthly`) using RFC 3339 timestamps.
-- **Network Diagnostics & Shell Completions (`info`, `completions`):** Probes server chunking support/throughput and generates completions for `bash`, `elvish`, `fish`, and `zsh`.
+- **Network Diagnostics & Shell Completions (`info`, `completions`):** Probes server chunking support/throughput and generates completions for `bash`, `fish`, and `zsh`.
 
 ## Installation
 
@@ -172,7 +172,7 @@ Generate shell completion scripts.
 
 **Usage:** `rpdl completions <SHELL>`
 
-* `<SHELL>`: Target shell: `bash`, `elvish`, `fish`, or `zsh`
+* `<SHELL>`: Target shell: `bash`, `fish`, or `zsh`
 
 ## License
 

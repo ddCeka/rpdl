@@ -10,7 +10,6 @@ use crate::chunked::ChunkStrategy;
 #[derive(Debug, ValueEnum, Clone)]
 pub enum Shell {
     Bash,
-    Elvish,
     Fish,
     Zsh,
 }
@@ -19,7 +18,6 @@ impl Generator for Shell {
     fn file_name(&self, name: &str) -> String {
         match self {
             Shell::Bash => clap_complete::Shell::Bash.file_name(name),
-            Shell::Elvish => clap_complete::Shell::Elvish.file_name(name),
             Shell::Fish => clap_complete::Shell::Fish.file_name(name),
             Shell::Zsh => clap_complete::Shell::Zsh.file_name(name),
         }
@@ -28,7 +26,6 @@ impl Generator for Shell {
     fn generate(&self, cmd: &Command, buf: &mut dyn std::io::Write) {
         match self {
             Shell::Bash => clap_complete::Shell::Bash.generate(cmd, buf),
-            Shell::Elvish => clap_complete::Shell::Elvish.generate(cmd, buf),
             Shell::Fish => clap_complete::Shell::Fish.generate(cmd, buf),
             Shell::Zsh => clap_complete::Shell::Zsh.generate(cmd, buf),
         }
