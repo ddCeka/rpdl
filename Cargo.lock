@@ -1225,9 +1225,9 @@ dependencies = [
 
 [[package]]
 name = "mtorrent"
-version = "0.10.1"
+version = "0.10.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1aa7eb09f54e0e06311178682b2e7c699d165df7d6e653053bc595f46f707930"
+checksum = "211839aeceb0bc72efd4c7fcfd03da24bab683dbd363e90e92fc1e7412ccfd74"
 dependencies = [
  "bytes",
  "derive_more",
@@ -1246,9 +1246,9 @@ dependencies = [
 
 [[package]]
 name = "mtorrent-base"
-version = "0.10.1"
+version = "0.10.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "736bad1c23ca126b98eb508a1569dcc51e04fc850903a4120dcd110addae5bb8"
+checksum = "c13ea4f1ecc1349137b5793ece5d9d2e69dc6d142a353541e03a39a412325ab4"
 dependencies = [
  "bitvec",
  "bytes",
@@ -1274,9 +1274,9 @@ dependencies = [
 
 [[package]]
 name = "mtorrent-dht"
-version = "0.10.1"
+version = "0.10.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6d83b94cfbccc3b106e661b04752dd975d5c073f0af33a2b1772a10519ec9753"
+checksum = "981be7514026014adfffe3214689337d2d247eebde7b931b0a1b540ac5085833"
 dependencies = [
  "bitvec",
  "derive_more",
@@ -1296,9 +1296,9 @@ dependencies = [
 
 [[package]]
 name = "mtorrent-utils"
-version = "0.10.1"
+version = "0.10.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "39b85912868e42919f455483dbe828b4b3b03114646b3e3ddabb9d3dfe0d361c"
+checksum = "7060dce0586945ada55808c1568eaba708e64aa02b48405404a15abcd35b7eef"
 dependencies = [
  "bytes",
  "derive_more",
