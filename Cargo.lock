@@ -1296,9 +1296,9 @@ dependencies = [
 
 [[package]]
 name = "mtorrent-utils"
-version = "0.10.1"
+version = "0.10.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "39b85912868e42919f455483dbe828b4b3b03114646b3e3ddabb9d3dfe0d361c"
+checksum = "7060dce0586945ada55808c1568eaba708e64aa02b48405404a15abcd35b7eef"
 dependencies = [
  "bytes",
  "derive_more",
